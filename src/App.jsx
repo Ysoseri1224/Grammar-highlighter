@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react'
+import React, { useRef, useCallback } from 'react'
 import { useStore } from './store/useStore'
 import { analyzeText } from './engine/grammarEngine'
 import { checkWithLanguageTool } from './engine/languageTool'
@@ -11,135 +11,102 @@ import TreeViewPanel from './components/TreeViewPanel'
 import Legend from './components/Legend'
 import PreprocessModal from './components/PreprocessModal'
 import GrammarTooltip from './components/GrammarTooltip'
-import { GitBranch, Layers, HelpCircle, Github } from 'lucide-react'
-
-const ANALYSIS_DEBOUNCE = 500
-const LT_DEBOUNCE = 1200
-const DS_DEBOUNCE = 2000
+import { Layers, Play, Pencil } from 'lucide-react'
 
 export default function App() {
-  const darkMode = useStore((s) => s.darkMode)
-  const rawText = useStore((s) => s.rawText)
+  const darkMode        = useStore((s) => s.darkMode)
+  const rawText         = useStore((s) => s.rawText)
   const setAnalysisResult = useStore((s) => s.setAnalysisResult)
-  const setLtErrors = useStore((s) => s.setLtErrors)
-  const setDsErrors = useStore((s) => s.setDsErrors)
-  const setLtLoading = useStore((s) => s.setLtLoading)
-  const setDsLoading = useStore((s) => s.setDsLoading)
-  const ltApiKey = useStore((s) => s.ltApiKey)
-  const dsApiKey = useStore((s) => s.dsApiKey)
-  const analysisResult = useStore((s) => s.analysisResult)
-  const setDsAnalysis = useStore((s) => s.setDsAnalysis)
-  const setDsTree = useStore((s) => s.setDsTree)
-  const setDsAnalyzing = useStore((s) => s.setDsAnalyzing)
-  const treeViewOpen = useStore((s) => s.treeViewOpen)
-  const toggleTreeView = useStore((s) => s.toggleTreeView)
-  const preprocessPending = useStore((s) => s.preprocessPending)
+  const setLtErrors     = useStore((s) => s.setLtErrors)
+  const setDsErrors     = useStore((s) => s.setDsErrors)
+  const setLtLoading    = useStore((s) => s.setLtLoading)
+  const setDsLoading    = useStore((s) => s.setDsLoading)
+  const ltApiKey        = useStore((s) => s.ltApiKey)
+  const dsApiKey        = useStore((s) => s.dsApiKey)
+  const setDsAnalysis   = useStore((s) => s.setDsAnalysis)
+  const setDsTree       = useStore((s) => s.setDsTree)
+  const setDsAnalyzing  = useStore((s) => s.setDsAnalyzing)
+  const dsAnalyzing     = useStore((s) => s.dsAnalyzing)
+  const treeViewOpen    = useStore((s) => s.treeViewOpen)
+  const toggleTreeView  = useStore((s) => s.toggleTreeView)
+  const preprocessPending  = useStore((s) => s.preprocessPending)
   const setPreprocessPending = useStore((s) => s.setPreprocessPending)
-  const setRawText = useStore((s) => s.setRawText)
+  const setRawText      = useStore((s) => s.setRawText)
+  const editorMode      = useStore((s) => s.editorMode)
+  const setEditorMode   = useStore((s) => s.setEditorMode)
 
-  const analysisTimer = useRef(null)
-  const ltTimer = useRef(null)
-  const dsTimer = useRef(null)
-  const dsAnalyzeTimer = useRef(null)
-  const preprocessTimer = useRef(null)
+  const analyzingRef = useRef(false)
 
-  // Preprocessing: detect non-English / markdown, send to DS for cleanup, show modal
-  useEffect(() => {
-    clearTimeout(preprocessTimer.current)
-    if (!rawText.trim() || !dsApiKey) return
-    if (!needsPreprocessing(rawText)) return
-    preprocessTimer.current = setTimeout(async () => {
-      const { clean, changed } = await preprocessWithDeepSeek(rawText, dsApiKey)
-      if (changed && clean && clean !== rawText.trim()) {
-        setPreprocessPending({ original: rawText, cleaned: clean })
-      }
-    }, 800)
-    return () => clearTimeout(preprocessTimer.current)
-  }, [rawText, dsApiKey, setPreprocessPending])
+  // ── Run full analysis pipeline (called only on button click) ──────────────
+  const runAnalysis = useCallback(async () => {
+    if (!rawText.trim() || analyzingRef.current) return
+    analyzingRef.current = true
 
-  // Grammar structure analysis
-  // Clear immediately on text change to prevent stale offsets causing misaligned highlights
-  useEffect(() => {
-    clearTimeout(analysisTimer.current)
-    setAnalysisResult([])
-    setDsAnalysis([])
-    setDsTree(null)
-    if (!rawText.trim()) return
-    analysisTimer.current = setTimeout(() => {
-      const result = analyzeText(rawText)
-      setAnalysisResult(result)
-    }, ANALYSIS_DEBOUNCE)
-    return () => clearTimeout(analysisTimer.current)
-  }, [rawText, setAnalysisResult, setDsAnalysis, setDsTree])
-
-  // LanguageTool check
-  useEffect(() => {
-    clearTimeout(ltTimer.current)
-    if (!rawText.trim()) {
-      setLtErrors([])
-      return
-    }
-    ltTimer.current = setTimeout(async () => {
-      setLtLoading(true)
+    // Step 0: preprocess check
+    if (dsApiKey && needsPreprocessing(rawText)) {
       try {
-        const errors = await checkWithLanguageTool(rawText, ltApiKey)
-        setLtErrors(errors)
-      } catch (err) {
-        console.warn('LanguageTool error:', err.message)
-        setLtErrors([])
-      } finally {
-        setLtLoading(false)
+        const { clean, changed } = await preprocessWithDeepSeek(rawText, dsApiKey)
+        if (changed && clean && clean !== rawText.trim()) {
+          setPreprocessPending({ original: rawText, cleaned: clean })
+          analyzingRef.current = false
+          return // wait for user to confirm preprocessed text first
+        }
+      } catch (e) {
+        console.warn('[preprocess]', e.message)
       }
-    }, LT_DEBOUNCE)
-    return () => clearTimeout(ltTimer.current)
-  }, [rawText, ltApiKey, setLtErrors, setLtLoading])
-
-  // DeepSeek syntax correction — runs after compromise analysis finishes
-  useEffect(() => {
-    clearTimeout(dsAnalyzeTimer.current)
-    if (!rawText.trim() || !dsApiKey) {
-      setDsAnalysis([])
-      return
     }
-    if (analysisResult.length === 0) return // wait for compromise result
-    dsAnalyzeTimer.current = setTimeout(async () => {
+
+    // Step 1: compromise local analysis
+    const result = analyzeText(rawText)
+    setAnalysisResult(result)
+
+    // Step 2: switch to analyzed mode (show highlights)
+    setEditorMode('analyzed')
+
+    // Step 3: LanguageTool (fire and forget)
+    setLtLoading(true)
+    checkWithLanguageTool(rawText, ltApiKey)
+      .then((errors) => setLtErrors(errors))
+      .catch((e) => { console.warn('LT:', e.message); setLtErrors([]) })
+      .finally(() => setLtLoading(false))
+
+    // Step 4: DeepSeek syntax tree
+    if (dsApiKey) {
       setDsAnalyzing(true)
       try {
-        const { spans, tree } = await analyzeWithDeepSeek(rawText, analysisResult, dsApiKey)
+        const { spans, tree } = await analyzeWithDeepSeek(rawText, result, dsApiKey)
         setDsAnalysis(spans)
         setDsTree(tree)
-      } catch (err) {
-        console.warn('[DS analyze] error:', err.message)
+      } catch (e) {
+        console.warn('[DS analyze]', e.message)
         setDsAnalysis([])
         setDsTree(null)
       } finally {
         setDsAnalyzing(false)
       }
-    }, 300) // short delay after compromise finishes
-    return () => clearTimeout(dsAnalyzeTimer.current)
-  }, [analysisResult, rawText, dsApiKey, setDsAnalysis, setDsTree, setDsAnalyzing])
 
-  // DeepSeek grammar error check
-  useEffect(() => {
-    clearTimeout(dsTimer.current)
-    if (!rawText.trim() || !dsApiKey) {
-      setDsErrors([])
-      return
-    }
-    dsTimer.current = setTimeout(async () => {
+      // Step 5: DeepSeek grammar errors
       setDsLoading(true)
-      try {
-        const errors = await checkWithDeepSeek(rawText, dsApiKey)
-        setDsErrors(errors)
-      } catch (err) {
-        console.warn('DeepSeek error:', err.message)
-        setDsErrors([])
-      } finally {
-        setDsLoading(false)
-      }
-    }, DS_DEBOUNCE)
-    return () => clearTimeout(dsTimer.current)
-  }, [rawText, dsApiKey, setDsErrors, setDsLoading])
+      checkWithDeepSeek(rawText, dsApiKey)
+        .then((errors) => setDsErrors(errors))
+        .catch((e) => { console.warn('DS:', e.message); setDsErrors([]) })
+        .finally(() => setDsLoading(false))
+    }
+
+    analyzingRef.current = false
+  }, [rawText, dsApiKey, ltApiKey, setAnalysisResult, setLtErrors, setDsErrors,
+      setLtLoading, setDsLoading, setDsAnalysis, setDsTree, setDsAnalyzing,
+      setEditorMode, setPreprocessPending])
+
+  // ── Switch back to editing mode (clear highlights) ────────────────────────
+  const enterEditMode = useCallback(() => {
+    setEditorMode('editing')
+    setAnalysisResult([])
+    setDsAnalysis([])
+    setDsTree(null)
+    setLtErrors([])
+    setDsErrors([])
+  }, [setEditorMode, setAnalysisResult, setDsAnalysis, setDsTree, setLtErrors, setDsErrors])
 
   return (
     <div className={darkMode ? 'dark' : ''}>
@@ -161,6 +128,30 @@ export default function App() {
           </div>
 
           <div className="ml-auto flex items-center gap-2">
+            {/* Analyze / Edit toggle */}
+            {editorMode === 'editing' ? (
+              <button
+                onClick={runAnalysis}
+                disabled={!rawText.trim() || dsAnalyzing}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all
+                  bg-blue-500 hover:bg-blue-600 disabled:opacity-40 disabled:cursor-not-allowed
+                  text-white shadow-sm"
+              >
+                <Play size={12} />
+                {dsAnalyzing ? '解析中…' : '开始解析'}
+              </button>
+            ) : (
+              <button
+                onClick={enterEditMode}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all
+                  bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400
+                  hover:bg-amber-200 dark:hover:bg-amber-900/50 border border-amber-200 dark:border-amber-700"
+              >
+                <Pencil size={12} />
+                编辑
+              </button>
+            )}
+
             <button
               onClick={toggleTreeView}
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all

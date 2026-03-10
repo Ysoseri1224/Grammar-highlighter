@@ -46,7 +46,8 @@ function DisplayLine({ display, role, hasChildren, isLast }) {
       <>
         <span style={{ color: dim }} className="italic select-none">#</span>
         <span style={{ color: '#a78bfa' }} className="italic">{d.slice(1)}</span>
-        {!isLast && <Dim>,</Dim>}
+        {hasChildren && <span style={{ color: dim }} className="ml-2">{'{'}</span>}
+        {!hasChildren && !isLast && <Dim>,</Dim>}
       </>
     )
   }
@@ -273,11 +274,12 @@ function DSNode({ node, isLast = true, depth = 0 }) {
   //
   //  no container: leaf node, no closing paren
 
+  const isFronted       = display.startsWith('#')
   const isClosedContainer = hasChildren && /\([^)]*\)\s*$/.test(display) && !display.endsWith('(')
   const isOpenContainer   = display.endsWith('(')
-  const isImplicit        = hasChildren && !isClosedContainer && !isOpenContainer
+  const isImplicit        = hasChildren && !isClosedContainer && !isOpenContainer && !isFronted
 
-  const opensContainer = hasChildren && (isOpenContainer || isImplicit || display.startsWith(',') || node.role === 'conjunction')
+  const opensContainer = hasChildren && !isFronted && (isOpenContainer || isImplicit || display.startsWith(',') || node.role === 'conjunction')
 
   return (
     <div className="leading-7">
@@ -310,7 +312,13 @@ function DSNode({ node, isLast = true, depth = 0 }) {
         </div>
       )}
 
-      {/* closing paren */}
+      {/* closing bracket: } for fronted clause, ) for others */}
+      {isFronted && hasChildren && (
+        <div>
+          <span style={{ color: '#94a3b8' }}>{'}'}</span>
+          {!isLast && <span style={{ color: '#94a3b8' }}>,</span>}
+        </div>
+      )}
       {opensContainer && (
         <div>
           <span style={{ color: '#94a3b8' }}>)</span>

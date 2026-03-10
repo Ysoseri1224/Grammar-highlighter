@@ -111,16 +111,23 @@ function hexToRgba(hex, alpha) {
 }
 
 export default function EditorPanel() {
-  const rawText = useStore((s) => s.rawText)
-  const setRawText = useStore((s) => s.setRawText)
-  const analysisResult = useStore((s) => s.analysisResult)
-  const dsAnalysis = useStore((s) => s.dsAnalysis)
-  const dsAnalyzing = useStore((s) => s.dsAnalyzing)
-  const visibleRoles = useStore((s) => s.visibleRoles)
-  const highlightOpacity = useStore((s) => s.highlightOpacity)
-  const ltErrors = useStore((s) => s.ltErrors)
-  const dsErrors = useStore((s) => s.dsErrors)
-  const setTooltip = useStore((s) => s.setTooltip)
+  const rawText           = useStore((s) => s.rawText)
+  const setRawText        = useStore((s) => s.setRawText)
+  const analysisResult    = useStore((s) => s.analysisResult)
+  const setAnalysisResult = useStore((s) => s.setAnalysisResult)
+  const dsAnalysis        = useStore((s) => s.dsAnalysis)
+  const setDsAnalysis     = useStore((s) => s.setDsAnalysis)
+  const setDsTree         = useStore((s) => s.setDsTree)
+  const dsAnalyzing       = useStore((s) => s.dsAnalyzing)
+  const visibleRoles      = useStore((s) => s.visibleRoles)
+  const highlightOpacity  = useStore((s) => s.highlightOpacity)
+  const ltErrors          = useStore((s) => s.ltErrors)
+  const dsErrors          = useStore((s) => s.dsErrors)
+  const setTooltip        = useStore((s) => s.setTooltip)
+  const editorMode        = useStore((s) => s.editorMode)
+  const setEditorMode     = useStore((s) => s.setEditorMode)
+
+  const isAnalyzed = editorMode === 'analyzed'
 
   // Use DS-corrected analysis if available, otherwise fall back to compromise result
   const activeSpans = dsAnalysis.length > 0 ? dsAnalysis : analysisResult
@@ -204,8 +211,14 @@ export default function EditorPanel() {
   }, [setTooltip])
 
   const handleInput = useCallback((e) => {
+    if (editorMode === 'analyzed') {
+      setEditorMode('editing')
+      setAnalysisResult([])
+      setDsAnalysis([])
+      setDsTree(null)
+    }
     setRawText(e.target.value)
-  }, [setRawText])
+  }, [editorMode, setRawText, setEditorMode, setAnalysisResult, setDsAnalysis, setDsTree])
 
   // Apply error replacement
   const applyReplacement = useCallback((replacement) => {
@@ -231,19 +244,21 @@ export default function EditorPanel() {
       <div
         ref={wrapperRef}
         className="editor-wrapper rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900"
-        onMouseMove={handleWrapperMouseMove}
-        onMouseLeave={handleWrapperMouseLeave}
+        onMouseMove={isAnalyzed ? handleWrapperMouseMove : undefined}
+        onMouseLeave={isAnalyzed ? handleWrapperMouseLeave : undefined}
       >
-        {/* Highlight layer */}
+        {/* Highlight layer — hidden in editing mode */}
         <div
           ref={highlightRef}
           className="editor-highlight"
           aria-hidden="true"
+          style={{ visibility: isAnalyzed ? 'visible' : 'hidden' }}
         />
-        {/* Input layer */}
+        {/* Input layer — transparent text in analyzed mode (caret still visible) */}
         <textarea
           ref={inputRef}
           className="editor-input"
+          style={{ color: isAnalyzed ? 'transparent' : undefined, caretColor: isAnalyzed ? '#6366f1' : undefined }}
           value={rawText}
           onChange={handleInput}
           placeholder="Type or paste English text here..."

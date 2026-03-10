@@ -39,7 +39,7 @@ body {
   height: 100%;
   z-index: 2;
   background: transparent;
-  color: transparent;
+  color: inherit;
   caret-color: #1e293b;
   outline: none;
   white-space: pre-wrap;

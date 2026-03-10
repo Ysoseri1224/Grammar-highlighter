@@ -73,6 +73,10 @@ export const useStore = create((set, get) => ({
   tooltip: null, // { x, y, data }
   setTooltip: (t) => set({ tooltip: t }),
 
+  // Editor mode: 'editing' = no highlight, free edit; 'analyzed' = highlight shown
+  editorMode: 'editing',
+  setEditorMode: (mode) => set({ editorMode: mode }),
+
   // Tree view visible
   treeViewOpen: false,
   toggleTreeView: () => set((s) => ({ treeViewOpen: !s.treeViewOpen })),

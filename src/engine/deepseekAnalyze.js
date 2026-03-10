@@ -57,14 +57,27 @@ DISPLAY FORMAT RULES (encode structure as code-like notation)
        display = "and ("    comment = "并列定语从句"
    - Children contain the parallel clause content.
 
-5. FRONTED CLAUSE  →  prefix the entire fronted clause text with "#"
+5. FRONTED CLAUSE  →  prefix the entire fronted clause text with "#", with internal structure as children
    - Sentence-initial subordinate clauses (condition/concession/time/reason/participial/absolute):
        display = "#If he had known the truth"
        display = "#Although the results were disappointing"
        display = "#Having reviewed all the evidence"
        display = "#The meeting over"
-   - The # is the ONLY addition; all other words are verbatim from the sentence.
-   - After the # node, the main-clause subject follows as normal root.
+   - The # is the ONLY addition on the display string; all other words are verbatim from the sentence.
+   - IMPORTANT: The # node IS a container. Decompose the fronted clause's internal structure as children,
+     exactly like you would for a main clause (subject → predicate → object, etc.).
+     E.g. for "#When people grow accustomed to relying on AI for ideas":
+       display = "#When people grow accustomed to relying on AI for ideas"
+       children: [
+         { display: "people ()", role: "subject", comment: "从句主语", children: [
+           { display: "grow [accustomed]", role: "predicate", comment: "从句谓语", children: [
+             { display: "to relying(on AI)", role: "adverbial", comment: "介词短语", children: [
+               { display: ",for ideas", role: "adverbial", comment: "目的修饰语", children: [] }
+             ]}
+           ]}
+         ]}
+       ]
+   - After the # node, the main-clause subject follows as the next root node.
 
 6. SENTENCE-LEVEL LOGICAL MODIFIER  →  prefix the connective with ","
    - Trailing adverbial clauses / conjunctive phrases that modify the whole sentence:
@@ -173,10 +186,14 @@ Tree:
   ]}
 ]}
 
-── Example D: fronted clause ──
+── Example D: fronted clause with internal decomposition ──
 Sentence: "Having reviewed all the evidence, the judge delivered the verdict."
 Tree:
-{ "phrase":"Having reviewed all the evidence", "display":"#Having reviewed all the evidence", "role":"participial", "comment":"前置分词短语声明", "children":[] },
+{ "phrase":"Having reviewed all the evidence", "display":"#Having reviewed all the evidence", "role":"participial", "comment":"前置分词短语声明", "children":[
+  { "phrase":"reviewed all the evidence", "display":"reviewed", "role":"predicate", "comment":"分词谓语", "children":[
+    { "phrase":"all the evidence", "display":"all the evidence", "role":"object", "comment":"分词宾语", "children":[] }
+  ]}
+]},
 then root continues:
 { "phrase":"the judge", "display":"the judge ()", "role":"subject", "comment":"主语", "children":[
   { "phrase":"delivered", "display":"delivered", "role":"predicate", "comment":"谓语", "children":[

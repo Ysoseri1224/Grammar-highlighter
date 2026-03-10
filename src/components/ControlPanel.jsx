@@ -1,7 +1,7 @@
 import React, { useState } from 'react'
 import { useStore } from '../store/useStore'
 import { ROLE_META } from '../engine/grammarEngine'
-import { SYMBOLS, SymbolModal } from './Legend'
+import { SYMBOLS, SymbolModal } from './SymbolModal'
 import {
   Eye, EyeOff, Sun, Moon, ChevronDown, ChevronUp,
   Loader2, CheckCircle, AlertCircle, Key, Zap
